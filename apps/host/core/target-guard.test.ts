@@ -1597,9 +1597,10 @@ it("tags the refusal of a Pi write that has no pinned session", async () => {
   const writer = createTargetWriter("pending", undefined, "p", identity, {
     omoRequiresLivePin: () => false, omoSessionOf: () => null, verifyLiveOmoOwner: async () => true, stillInFront: async () => {},
   });
-  if (writer.kind !== "ovis" || !writer.targetGuard.confirm) throw new Error("no confirm");
-  expect(await writer.targetGuard.confirm()).toBe(false);
-  expect(writer.targetGuard.refusal?.()).toMatchObject({ code: "input_not_ready", check: "pi-session-unpinned" });
+  const guard = writer.kind === "ovis" ? writer.targetGuard : undefined;
+  if (!guard?.confirm) throw new Error("no confirm");
+  expect(await guard.confirm()).toBe(false);
+  expect(guard.refusal?.()).toMatchObject({ code: "input_not_ready", check: "pi-session-unpinned" });
 });
 
 describe("the check behind a refused arrival", () => {
