@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { PI_ASK_BRIDGE_DIRECTORY, PI_ASK_EVENTS } from "../../../packages/protocol/pi-ask-bridge.ts";
 import type { HerdrPane, ServerMessage, SessionSnapshot } from "../../../packages/protocol/protocol.ts";
 import { answerPiAskUser, bindPiAsk, piAskUserPrompt } from "../agents/pi/pi-ask-bridge.ts";
+import { piFollowUpKey } from "../agents/pi/pi-keys.ts";
 import * as pi from "../agents/pi/pi.ts";
 import * as claude from "../agents/claude/claude-sessions.ts";
 import { forgetAbsentClaudePanes, selectedClaudePane } from "../agents/claude/claude-selection.ts";
@@ -178,7 +179,7 @@ unix("queues inside Pi with Alt+Enter on a pinned working branch", async () => {
   spyOn(client, "paneSendKeys").mockImplementation(async (_id, keys) => { writes.push(...keys); });
   await delivery.pendingFrames.submit(owner, { type: "submit", id: 1, pane_id: "p", text: "later", payload: "later",
     delivery: "queue", queue_agent: "pi", agent_only: true });
-  expect(writes).toEqual(["\u001b[200~later\u001b[201~", "alt+enter"]);
+  expect(writes).toEqual(["\u001b[200~later\u001b[201~", piFollowUpKey()]);
 });
 
 const routes = ["immediate", "queue", "working", "steer"] as const;
