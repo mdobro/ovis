@@ -1592,6 +1592,16 @@ describe("the Pi write gate and the shared pin's loss", () => {
   });
 });
 
+it("tags the refusal of a Pi write that has no pinned session", async () => {
+  const identity = { agent: "pi", terminalId: "p", session: null };
+  const writer = createTargetWriter("pending", undefined, "p", identity, {
+    omoRequiresLivePin: () => false, omoSessionOf: () => null, verifyLiveOmoOwner: async () => true, stillInFront: async () => {},
+  });
+  if (writer.kind !== "ovis" || !writer.targetGuard.confirm) throw new Error("no confirm");
+  expect(await writer.targetGuard.confirm()).toBe(false);
+  expect(writer.targetGuard.refusal?.()).toMatchObject({ code: "input_not_ready", check: "pi-session-unpinned" });
+});
+
 describe("the check behind a refused arrival", () => {
   const refused = (run: () => void): unknown => { try { run(); } catch (error) { return error; } return undefined; };
   const arrival = (over: Partial<SubmittedTarget>): SubmittedTarget => ({ paneId: "p", agyOwned: false, agyVisit: 0, codexServedAtArrival: false, codexSelection: null, omoDisplayedSession: null, ...over }) as SubmittedTarget;

@@ -522,7 +522,7 @@ export function createPendingFrames({ messageWriter, captureTarget, options, cli
           if (current) {
             const cold = await pinPiSession(submitted, current.identity, current.recognized, current.processes);
             if (waitsForOmp()) return queueForOmp();
-            if (cold) throw new HerdrError(cold.code, cold.message);
+            if (cold) throw withCheck(new HerdrError(cold.code, cold.message), "pi-session-unpinned");
             if (current.identity.agent === "pi" || (current.identity.agent === "opencode" && message.resend_id !== undefined)) {
               current.identity.pendingTarget = message.expected_target ?? message.pending_target;
               // A target names the branch its list confirmed: the branch pinned as this frame came must be that one, and
