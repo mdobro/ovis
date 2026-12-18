@@ -18,7 +18,9 @@ export type Attachment = {
 export type PastedAttachmentNote = { readonly pastedAttachment: Attachment; readonly text: string; readonly place: number; readonly lines: number; readonly chars: number };
 export type UploadFailure = { attachment: Attachment; failure: UserFailure; readonly pastedFallback?: PastedAttachmentNote };
 export type TooLargePasteNote = { readonly attachment: Attachment; readonly message: string; readonly pastedFallback: PastedAttachmentNote };
-export type ComposerNote = string | DraftRefusal | UploadFailure | TooLargePasteNote | PastedAttachmentNote;
+/** Files an edit of the box detached from the message (their `[Image #n]` token was broken or deleted): `remnant` is whether a piece of a token is still in the text. */
+export type DetachedNote = { readonly detached: readonly Attachment[]; readonly remnant: boolean };
+export type ComposerNote = string | DraftRefusal | UploadFailure | TooLargePasteNote | PastedAttachmentNote | DetachedNote;
 
 /** The files attached to the message, one tile each: its preview or name, how its upload stands, and its remove button. */
 export function AttachmentTiles({ attachments, onPreview, onRemove }: {

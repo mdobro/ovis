@@ -80,7 +80,20 @@ export function useComposerAttachments({
   const forgetErased = useCallback(() => {
     for (const id of erased.current.keys()) releasePreview(id);
     erased.current.clear();
-  }, [releasePreview]);
+    setNote((current) => typeof current === "object" && current !== null && "detached" in current ? null : current);
+  }, [releasePreview, setNote]);
+  /**
+   * The detached files in view, beside the box: a tile going is easy to miss (on a phone most of all), and the
+   * message would go without the picture. Another note that asks for an answer is not covered.
+   */
+  const showDetached = useCallback(() => {
+    const entries = [...erased.current.values()];
+    setNote((current) => {
+      if (entries.length === 0) return typeof current === "object" && current !== null && "detached" in current ? null : current;
+      if (typeof current === "object" && current !== null && !("detached" in current)) return current;
+      return { detached: entries.map(({ attachment }) => attachment), remnant: entries.some(({ remains }) => remains !== null) };
+    });
+  }, [setNote]);
   /** one line for assistive tech per file detached from the message: the tile going is what the screen shows */
   const announceDetached = useCallback((gone: readonly Attachment[]) => {
     if (gone.length > 0) announce(gone.map((item) => t("{name} detached from the message", { name: item.file.name })).join(" "));
@@ -147,10 +160,11 @@ export function useComposerAttachments({
       setAttachments((current) => [...current.filter((item) => !broken.includes(item)), ...back.map(({ attachment }) => ({ ...attachment, state: "ready" as const }))].sort((a, b) => a.id - b.id));
     }
     announceDetached(broken);
+    showDetached();
     if (back.length > 0) announce(back.map(({ attachment }) => t("{name} attached", { name: attachment.file.name })).join(" "));
     settleOrphans(next);
     placesText.current = next;
-  }, [announce, announceDetached, machineId, settleOrphans, t]);
+  }, [announce, announceDetached, machineId, settleOrphans, showDetached, t]);
   /**
    * The draft replaced by a write that is not this box's own edit (another tab, a restored send): no
    * place or placed path points into it any more. Only withdrawing our own untouched restored fill
@@ -415,7 +429,43 @@ export function useComposerAttachments({
     if (path !== null) images.current.labels.forget(path);
   }, [movePlaces, placeWaitingMentions, releasePreview, setText, syncPlaces]);
 
+  /**
+   * The files an edit detached, put back from the notice: what is left of a broken token goes, and a whole
+   * new one takes its place (a label as the box shows it, numbered again), the way an upload that just finished is placed.
+   */
+  const reattachDetached = useCallback(() => {
+    const entries = [...erased.current.entries()];
+    if (entries.length === 0) return;
+    syncPlaces(textRef.current);
+    erased.current.clear();
+    const wanted = entries.filter(([, out]) => out.attachment.path !== null);
+    // the leftovers go first, last to first so the earlier ones keep their places
+    let text = textRef.current;
+    const at = new Map<number, number>();
+    for (const [id, out] of [...wanted].sort(([, a], [, b]) => (b.remains?.start ?? -1) - (a.remains?.start ?? -1))) {
+      const left = out.remains;
+      if (left && left.end <= text.length && left.start < left.end) {
+        const { text: next, edit } = removeMention(text, left, [...placed.current.values()]);
+        movePlaces(edit, next);
+        setText(next, { edit });
+        text = next;
+        textRef.current = next;
+        at.set(id, Math.min(left.start, next.length));
+      } else at.set(id, text.length);
+    }
+    caretRef.current = Math.min(caretRef.current, text.length);
+    for (const [id, out] of wanted.sort(([a], [b]) => a - b)) {
+      places.current.set(id, at.get(id) ?? text.length);
+      unfinished.current.delete(id);
+      waitingMentions.current.push({ id, path: out.attachment.path!, name: out.attachment.file.name });
+    }
+    setAttachments((current) => [...current, ...wanted.map(([, out]) => ({ ...out.attachment, state: "uploading" as const }))].sort((a, b) => a.id - b.id));
+    setNote((current) => typeof current === "object" && current !== null && "detached" in current ? null : current);
+    placeWaitingMentions();
+  }, [caretRef, movePlaces, placeWaitingMentions, releasePreview, setNote, setText, syncPlaces, textRef]);
+
   return {
+    reattachDetached,
     attachments, setAttachments, attachmentsRef, attachmentPreviews, pastedTexts,
     places, placesText, placed, erased, selection, compositionStart, replacements, seenReplacements,
     releasePreview, forgetErased, movePlaces, dropPlaces, syncPlaces, uploadQueue, waitingMentions,

@@ -245,6 +245,8 @@ export function Composer({
   const [announcement, setAnnouncement] = useState<{ id: number; text: string } | null>(null);
   const announce = useCallback((text: string) => setAnnouncement((previous) => ({ id: (previous?.id ?? 0) + 1, text })), []);
   const [note, setNote] = useState<ComposerNote | null>(null);
+  /** the user chose to send with a detached file's token piece left in the text */
+  const sendDetached = useRef(false);
   const withheldDraft = useRef<{ key: string; replacements: number } | null>(null);
 
   /** the box's selection, or the caret where the box does not hold this text yet */
@@ -256,7 +258,7 @@ export function Composer({
   }, []);
   const {
     attachments, setAttachments, attachmentsRef, attachmentPreviews, pastedTexts,
-    places, placesText, placed, erased, selection, compositionStart, replacements, seenReplacements,
+    reattachDetached, places, placesText, placed, erased, selection, compositionStart, replacements, seenReplacements,
     releasePreview, forgetErased, movePlaces, dropPlaces, syncPlaces, uploadQueue, waitingMentions,
     placeWaitingMentions, placeHere, uploadImages, retryUpload, removeAttachment,
   } = useComposerAttachments({
@@ -504,13 +506,14 @@ export function Composer({
     const edit = editBetween(placesText.current, value, { caret: selectionStart, selected: selection.current });
     // the labels first: an undo or redo brings back the images of the text it went to
     setText(value, { edit, history });
+    // a withheld message stays in Claude Code's box whatever is typed here, and so does its way out; then the places
+    // follow the edit, which may put a detached file's notice in the note
+    setNote((current) => typeof current === "object" && current !== null && ("failure" in current || "withheld" in current) ? current : pasteCutNote.current);
     movePlaces(edit, value, history !== undefined);
     selection.current = { start: selectionStart, end: selectionEnd };
     textRef.current = value;
     setCaret(selectionStart);
     setMenuDismissed(false);
-    // a withheld message stays in Claude Code's box whatever is typed here, and so does its way out
-    setNote((current) => typeof current === "object" && current !== null && ("failure" in current || "withheld" in current) ? current : pasteCutNote.current);
   };
 
   // the box clamps at its cap without a word: the cap is said once, as it is reached, through the
@@ -603,6 +606,14 @@ export function Composer({
   const send = useCallback((clearDraft?: string, sendAnyway = false, now = false, hold = false): boolean => {
     if (composingRef.current) return false;
     if (viewOnly || !connected || uploading || roomless || sending || (text.trim().length === 0 && carried.length === 0)) return false;
+    // a piece of an image's token left in the text, its file no longer attached: sent as it is, the agent would read
+    // the piece and see no image, so the notice with Re-attach comes first and Send anyway is the user's own word
+    const detachedRemnant = [...erased.current.values()].filter(({ remains }) => remains !== null);
+    if (detachedRemnant.length > 0 && !sendDetached.current) {
+      setNote({ detached: detachedRemnant.map(({ attachment }) => attachment), remnant: true });
+      announce(t("A file is no longer attached to this message. Re-attach it or send anyway."));
+      return false;
+    }
     if (origin !== undefined && origin !== thread) {
       setNote(t("This draft belongs to another Codex conversation. Switch back or edit it to send it here."));
       return false;
@@ -730,7 +741,7 @@ export function Composer({
     return underSendLock(draftKey, () => {
       try { return claim(); } finally { release(); }
     });
-  }, [agent, askSideQuestion, attachments, boxed, closeSideQuestion, carried, commands, commentsKey, connected, dictation.forget, draftKey, drafted, forgetErased, kind, machineId, modelState, movePlaces, onClaim, onOpenHistory, onSend, openModelSwitch, origin, paneId, releasePreview, replaceText, replacements, roomless, sending, syncPlaces, t, text, thread, uploading, viewOnly]);
+  }, [agent, askSideQuestion, attachments, boxed, closeSideQuestion, carried, commands, commentsKey, connected, dictation.forget, draftKey, drafted, announce, erased, forgetErased, kind, machineId, modelState, movePlaces, onClaim, onOpenHistory, onSend, openModelSwitch, origin, paneId, releasePreview, replaceText, replacements, roomless, sending, syncPlaces, t, text, thread, uploading, viewOnly]);
   /** a side question's answer put in the box, quoted, after what is there: the person sends it, or not */
   const addToMessage = useCallback((quoted: string) => {
     const current = textRef.current.trimEnd();
@@ -950,7 +961,8 @@ export function Composer({
         cannotSend={!connected || uploading || roomless !== undefined || sending || (text.trim().length === 0 && carried.length === 0)}
         onRetry={retryUpload} onPasteAsText={pasteAttachmentAsText} onSendDraft={sendDraft}
         onSendOver={(clearDraft, sendAnyway) => send(clearDraft, sendAnyway)}
-        onSendWithheld={sendWithheld} onTakeBack={takeBack} />
+        onSendWithheld={sendWithheld} onTakeBack={takeBack}
+        onReattach={reattachDetached} onSendDetached={() => { sendDetached.current = true; try { send(); } finally { sendDetached.current = false; } }} />
 
       <SideQuestions paneId={paneId} readOnly={viewOnly} onAddToMessage={addToMessage} />
 

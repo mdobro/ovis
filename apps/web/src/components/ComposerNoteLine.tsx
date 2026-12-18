@@ -22,11 +22,16 @@ export interface ComposerNoteLineProps {
   onSendWithheld: (message: string) => void;
   /** Take it back on a withheld note: Claude Code's box cleared, the message kept here */
   onTakeBack: (message: string) => void;
+  /** Put the detached files back, each with a whole new token */
+  onReattach: () => void;
+  /** Send with the piece of a token left in the text */
+  onSendDetached: () => void;
 }
 
 /** Why the message in the box did not go: on the box's top edge, read with it, its one way on beside it. */
-export function ComposerNoteLine({ note, attachments, connected, sending, cannotSend, onRetry, onPasteAsText, onSendDraft, onSendOver, onSendWithheld, onTakeBack }: ComposerNoteLineProps) {
+export function ComposerNoteLine({ note, attachments, connected, sending, cannotSend, onRetry, onPasteAsText, onSendDraft, onSendOver, onSendWithheld, onTakeBack, onReattach, onSendDetached }: ComposerNoteLineProps) {
   const t = useT();
+  const detachedNote = note !== null && typeof note === "object" && "detached" in note ? note : null;
   const failed = note !== null && typeof note === "object" && "failure" in note ? note : null;
   const pastedNote = note !== null && typeof note === "object" && "pastedAttachment" in note ? note : null;
   const pastedTile = pastedNote === null ? undefined : attachments.find(({ id }) => id === pastedNote.pastedAttachment.id);
@@ -38,6 +43,10 @@ export function ComposerNoteLine({ note, attachments, connected, sending, cannot
       : null;
   const noteLine = note === null ? null : typeof note === "string" ? note : "failure" in note
     ? [failedReason === null ? t("{name} could not be attached", { name: note.attachment.file.name }) : t("{name} could not be attached: {reason}", { name: note.attachment.file.name, reason: failedReason }), note.attachment.leftOut].filter((part) => part !== null).join(" ")
+    : "detached" in note
+      ? note.detached.length === 1
+        ? t("{name} is no longer attached: its token in the text was edited.", { name: note.detached[0]!.file.name })
+        : t("{count} files are no longer attached: their tokens in the text were edited.", { count: note.detached.length })
     : "message" in note ? note.message
     : "pastedAttachment" in note
       ? pastedTile === undefined ? null
@@ -47,7 +56,7 @@ export function ComposerNoteLine({ note, attachments, connected, sending, cannot
           : t("Attached {lines} lines ({chars} chars) as {name}.", { lines: formatChars(note.lines), chars: formatChars(note.chars), name: pastedTile.file.name })
     : note.note;
   if (note === null || noteLine === null) return null;
-  const isInfo = pastedNote !== null;
+  const isInfo = pastedNote !== null || (detachedNote !== null && !detachedNote.remnant);
   const iconCls = `composer-note-icon flex-none w-[var(--icon-size-md)] h-[var(--icon-size-md)] ${isInfo ? "text-accent" : "text-status-blocked"}`;
   return (
     <div
@@ -72,6 +81,11 @@ export function ComposerNoteLine({ note, attachments, connected, sending, cannot
         </div>
         : "message" in note
           ? <button type="button" className={COMPOSER_NOTE_ACTION_CLS} onClick={() => onPasteAsText(note.pastedFallback)}>{t("Paste as text")}</button>
+        : "detached" in note
+          ? <div className="composer-note-actions flex gap-[var(--space-2)] ml-auto">
+            <button type="button" className={COMPOSER_NOTE_ACTION_CLS} onClick={onReattach}>{t("Re-attach")}</button>
+            {note.remnant && <button type="button" className={COMPOSER_NOTE_ACTION_CLS} disabled={cannotSend} onClick={onSendDetached}>{t("Send anyway")}</button>}
+          </div>
         : "pastedAttachment" in note
           ? <button type="button" className={COMPOSER_NOTE_ACTION_CLS} onClick={() => onPasteAsText(note)}>{t("Paste as text")}</button>
         : "withheld" in note

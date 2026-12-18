@@ -735,9 +735,44 @@ it("leaves what is left of a partly deleted path as the user's own text, and sen
   expect(tiles().length).toBe(0);
   expect(box().value).toBe(partly);
   expect(sent).toEqual([]);
+  // the notice says the file is out, with its way back, and the first Send only brings it forward
+  expect(page.container.querySelector(".composer-note-text")?.textContent).toBe("shot.png is no longer attached: its token in the text was edited.");
   await act(async () => { button("Send message").click(); });
-  // the label, cut, is text: the image is not sent
+  expect(sent).toEqual([]);
+  // the label, cut, is text: the image is not sent, unless the user says so
+  await act(async () => { button("Send anyway").click(); });
   expect(sent).toEqual([partly]);
+});
+
+it("brings a file whose token was broken back from the notice, with a whole new token in place of the piece", async () => {
+  const sent: string[] = [];
+  await open(null, (message) => { sent.push(message); return true; });
+  await type("look at this", 8);
+  await paste(8, "shot");
+  await finish("shot");
+  const whole = box().value;
+  const cut = whole.indexOf("]");
+  await type(whole.slice(0, cut) + whole.slice(cut + 1), cut);
+  expect(tiles().length).toBe(0);
+  await act(async () => { button("Re-attach").click(); });
+  expect(badges()).toEqual(["ready"]);
+  expect(box().value).toBe(whole);
+  expect(page.container.querySelector(".composer-note-text")).toBeNull();
+  await act(async () => { button("Send message").click(); });
+  expect(sent).toEqual([`look at @${path("shot")} this`]);
+});
+
+it("says a token deleted whole detached its file, without holding Send", async () => {
+  const sent: string[] = [];
+  await open(null, (message) => { sent.push(message); return true; });
+  await type("look at this", 8);
+  await paste(8, "shot");
+  await finish("shot");
+  await type("look at this", 8);
+  expect(tiles().length).toBe(0);
+  expect(page.container.querySelector(".composer-note-text")?.textContent).toContain("shot.png is no longer attached");
+  await act(async () => { button("Send message").click(); });
+  expect(sent).toEqual(["look at this"]);
 });
 
 // a paste or pick with the caret inside a placed path puts the new path at the front of that one; both stay whole
@@ -876,6 +911,8 @@ it("drops an image whose label was edited, and keeps a label typed by hand as te
   await type("look [Image #1 and [Image #2]");
   expect(badges()).toEqual([]);
   await act(async () => { button("Send message").click(); });
+  expect(sent).toEqual([]);
+  await act(async () => { button("Send anyway").click(); });
   expect(sent).toEqual(["look [Image #1 and [Image #2]"]);
 });
 
