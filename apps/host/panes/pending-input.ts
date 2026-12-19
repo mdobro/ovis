@@ -39,6 +39,7 @@ export interface PendingIdentity {
    * held receipt, a resend of it) keeps what any of them saw.
    */
   piSession?: { path: string; named: string; fileIdentity: string | null; selection?: string | undefined;
+    readonly agentDir?: string | undefined;
     /**
      * An unwritten pin: a Pi that had just started (its own extension said its branch is readable and empty) and the session
      * file it will write, not on disk yet. It binds the prospective path to this one process (pid and start); it holds only

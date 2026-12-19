@@ -99,7 +99,8 @@ async function look(paneId: string, options: PiTranscriptOptions = {}, askedAt =
     return { found, seen: reportHolds(fresh, reads) ? undefined : fresh, reads };
   }
   if (!found || !("path" in found) || found.named === undefined || terminalId === undefined) return { found, seen: undefined, reads };
-  const seen: Seen = { path: found.path, named: found.named, fileIdentity: found.identity, selection: found.selection?.generation, terminalId,
+  const seen: Seen = { path: found.path, named: found.named, fileIdentity: found.identity, selection: found.selection?.generation,
+    ...(found.agentDir !== null ? { agentDir: found.agentDir } : {}), terminalId,
     ...(found.process ? { process: found.process } : {}) };
   // its own reads give the pin it makes its first evidence (piTranscriptPath already refuses reads that would hold here)
   return { found, seen: reportHolds(seen, reads) ? undefined : seen, reads };

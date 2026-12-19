@@ -171,11 +171,14 @@ export async function windowsHeldPaths(
   return scan.complete && !moved ? held : [];
 }
 
-/** The macOS herdr-core foreground name can differ from the pane's already-normalized agent name. */
+/**
+ * The foreground name can differ from the pane's already-normalized agent name: the Antigravity CLI's package (Homebrew's
+ * cask on macOS and on Linux) puts `agy` on PATH as a wrapper that starts a binary named `antigravity`, which is what runs in front.
+ */
 export function isAgyProcessName(name: unknown, platform = process.platform): boolean {
   if (typeof name !== "string") return false;
   if (platform === "win32") return /(?:^|[\\/])agy(?:\.exe)?$/i.test(name);
-  return name === "agy" || (platform === "darwin" && name === "antigravity");
+  return name === "agy" || name === "antigravity";
 }
 
 /**
@@ -212,10 +215,15 @@ export async function agyPaneProcess(
 
 // A read through Chat also counts as a visit. Returning to the same PID and file must not revive
 // a previous answer or pending send. Eviction forgets the visit, never reuses its identity.
-const visits = new Map<string, { store: AgyStore | null; id: string }>();
+const visits = new Map<string, { store: AgyStore | null; id: string; emptyVisit?: string }>();
 
 export function agyVisit(paneId: string): string | undefined {
   return visits.get(paneId)?.id;
+}
+
+/** Only for checking the first task's report. Never use an old visit to send input. */
+export function agyOpeningVisit(paneId: string): string | undefined {
+  return visits.get(paneId)?.emptyVisit;
 }
 
 /** Keep the visit until the owner exits or the PID belongs to another process. */
@@ -262,7 +270,7 @@ export async function resolveAgyStore(pane: Pick<HerdrPane, "agent" | "pane_id">
   }
   // An older lookup cannot replace a newer observation.
   if (before !== current) return null;
-  visits.set(id, { store, id: crypto.randomUUID() });
+  visits.set(id, { store, id: crypto.randomUUID(), ...(store && current?.store === null && { emptyVisit: current.id }) });
   if (visits.size > 4096) visits.delete(visits.keys().next().value!);
   return store;
 }
