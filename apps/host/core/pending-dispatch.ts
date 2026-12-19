@@ -453,7 +453,7 @@ export function createPendingTextDispatch({ messageWriter, options, lastTyped, q
       // after the task fires), or that fires while herdr hands the key to the pane
       let refused = false;
       const steeringClaude = steering && beforeEnter.identity.agent === "claude" && !native;
-      const keys = native && working && input !== "enter" ? (agent === "pi" ? [piFollowUpKey(lease.windows === true)] : [...NATIVE_QUEUE_KEYS[agent]]) : [steeringClaude ? "ctrl+enter" : "Enter"];
+      const keys = native && working && input !== "enter" ? (agent === "pi" ? [piFollowUpKey(lease.windows === true, { agentDir: identity.piSession?.agentDir })] : [...NATIVE_QUEUE_KEYS[agent]]) : [steeringClaude ? "ctrl+enter" : "Enter"];
       const enterTarget = claude ? withFinalConfirm(writer, confirm(true, beforeEnter.pane)) : { writer, confirm: confirm(true, beforeEnter.pane) };
       await (steeringClaude && lease.windows === true
         ? inputController.sendText(enterTarget.writer, paneId, WINDOWS_CTRL_ENTER, { confirm: enterTarget.confirm, guard: () => allowed() && !(refused = resumed()) })
