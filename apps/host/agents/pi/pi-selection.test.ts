@@ -1,6 +1,7 @@
 import { afterEach, expect, it } from "bun:test";
 import { EventEmitter } from "node:events";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PI_ASK_BRIDGE_DIRECTORY, PI_ASK_EVENTS } from "../../../../packages/protocol/pi-ask-bridge.ts";
@@ -46,7 +47,7 @@ function fixture() {
   };
   const start = (branch: readonly unknown[], file = path) => bridge.start({ hasUI: true,
     sessionManager: { getSessionFile: () => file, getBranch: () => branch } });
-  return { path, start, resolve, socketPath, bus };
+  return { path, start, resolve, socketPath, bus, bridge };
 }
 
 unix("an empty live branch cannot select the abandoned file tail", async () => {
@@ -195,4 +196,78 @@ it("a repeated receipt ID does not take another send's durable acceptance", () =
   expect(matchPiDeliveries(path, [first, first], entries).consumed).toEqual(["first"]);
   expect(matchPiDeliveries(path, [first], entries).consumed).toEqual([]);
   expect(matchPiDeliveries(path, [{ id: "second", text: "two", anchor }], entries).consumed).toEqual(["second"]);
+});
+
+// A Pi that has just started: its extension says the branch is readable and empty, and its file is not written yet.
+function freshFixture() {
+  const f = fixture();
+  const file = join(f.path, "..", "2026-12-18T10-00-00-000Z_0198f2c4-1b2a-7c3d-8e4f-123456789abc.jsonl");
+  let started = 1000;
+  const lookup = (over: Partial<NonNullable<Parameters<typeof piTranscriptPath>[2]>> = {}) => {
+    const rec = { agent: "pi", agent_status: "idle", pane_id: "p", terminal_id: "t", tab_id: "tab", workspace_id: "w", focused: true, revision: 1, agent_session: null } as const;
+    return piTranscriptPath("p", undefined, { agent: rec, agentAfter: async () => rec, processes: [{ pid: 42, argv: ["pi"] }],
+      environOf: () => [`PI_CODING_AGENT_DIR=${join(f.path, "..", "..")}`], confirmExtensionSession: true, requireBranch: true,
+      allowFresh: true, processesAfter: async () => [{ pid: 42, argv: ["pi"] }], processStart: async () => started, ...over });
+  };
+  return { ...f, file, lookup, restart: () => { started += 1; } };
+}
+
+unix("a fresh Pi (readable, empty branch, unwritten file) names its prospective session and its process", async () => {
+  const f = freshFixture();
+  await f.start([], f.file);
+  const found = await f.lookup();
+  expect(found).toMatchObject({ unwritten: { path: f.file }, fresh: { named: f.file, pid: 42, started: 1000 } });
+});
+
+unix("a fresh Pi names no session to a lookup that did not ask for one", async () => {
+  const f = freshFixture();
+  await f.start([], f.file);
+  expect(await f.lookup({ allowFresh: false })).toBeNull();
+});
+
+unix("a resumed session (its file exists) is not fresh", async () => {
+  const f = freshFixture();
+  await f.start([], f.path);
+  expect(await f.lookup()).toBeNull();
+});
+
+unix("an unreadable branch is not fresh", async () => {
+  const f = freshFixture();
+  await f.bridge.start({ hasUI: true, sessionManager: { getSessionFile: () => f.file, getBranch: () => { throw new Error("not bound"); } } });
+  expect(await f.lookup()).toBeNull();
+});
+
+unix("a Pi whose start cannot be read is not bound", async () => {
+  const f = freshFixture();
+  await f.start([], f.file);
+  expect(await f.lookup({ processStart: async () => null })).toBeNull();
+});
+
+unix("a process that restarts during the last round is refused", async () => {
+  const f = freshFixture();
+  await f.start([], f.file);
+  let calls = 0;
+  expect(await f.lookup({ processStart: async () => ++calls })).toBeNull();
+});
+
+unix("a session that gains an entry or whose file appears during the last round is refused", async () => {
+  const f = freshFixture();
+  await f.start([], f.file);
+  expect(await f.lookup({ processesAfter: async () => { writeFileSync(f.file, line(header)); return [{ pid: 42, argv: ["pi"] }]; } })).toBeNull();
+});
+
+unix("an old extension that does not say fresh names no session", async () => {
+  const f = freshFixture();
+  await f.bridge.stop();
+  // the bridge as it was before `fresh`: the same state, without the field
+  const server = createServer((_request, response) => {
+    response.setHeader("content-type", "application/json");
+    response.end(JSON.stringify({ version: 1, pid: 42, sessionFile: f.file, flows: [], openCalls: [], selection: null }));
+  });
+  mkdirSync(join(f.socketPath, ".."), { recursive: true, mode: 0o700 });
+  await new Promise<void>((done) => server.listen(f.socketPath, done));
+  cleanup.push(async () => { server.close(); });
+  chmodSync(f.socketPath, 0o600);
+  expect(await f.lookup()).toBeNull();
+  expect(await f.lookup({ allowFresh: false })).toBeNull();
 });

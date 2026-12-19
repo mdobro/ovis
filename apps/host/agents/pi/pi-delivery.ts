@@ -306,7 +306,10 @@ export function matchPiDeliveries(path: string, receipts: readonly PiDeliveryCan
     let afterMatched = -1;
     for (const [index, candidate] of candidates.entries()) {
       const { anchor } = candidate;
-      if (anchor.generation !== candidate.selection?.generation || anchor.path !== path || anchor.file !== null && anchor.file !== file || anchor.session !== session
+      // An anchor taken before the file existed (`file: null`) names no branch: the session was empty, so its only branch is
+      // the one the file is first written with, under whatever generation the extension then names.
+      if (anchor.generation !== candidate.selection?.generation && (anchor.file !== null || anchor.generation !== undefined)
+        || anchor.path !== path || anchor.file !== null && anchor.file !== file || anchor.session !== session
         || size < anchor.size || tailAt(fd, anchor.size) !== anchor.prefix) {
         changed.push(candidate.id); continue;
       }

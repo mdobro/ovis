@@ -64,6 +64,28 @@ async function submit(path: string, body: unknown): Promise<{ status: number; bo
 }
 
 describe("pi-ask bridge extension", () => {
+  it("says a session is fresh only when its branch is readable and holds no entry", async () => {
+    const path = socketPath();
+    const bridge = createPiAskBridge({ events: bus(), socketPath: path, pid: 4242 });
+    bridges.push(bridge);
+    let branch: () => unknown = () => [];
+    await bridge.start(ui("/sessions/new.jsonl", () => branch()));
+    const branchState = async () => await (await fetchPiBridge(path, "/v1/state", { headers: { "x-ovis-branch": "1" } })).json() as PiAskBridgeState;
+    expect(await branchState()).toMatchObject({ fresh: true, selection: null });
+    // the entries Pi records as it starts are still fresh, in any number
+    branch = () => [{ type: "model_change", id: "m", parentId: null }, { type: "thinking_level_change", id: "t", parentId: "m" }];
+    expect(await branchState()).toMatchObject({ fresh: true, selection: null });
+    // anything else, a message, an unreadable branch, an unreadable branch, a branch that is not a list: none is fresh
+    for (const next of [() => [{ type: "model_change", id: "m", parentId: null }, { type: "label", id: "l", parentId: "m" }], () => [{ type: "message", id: "u", message: { role: "user", content: [] } }],
+      () => { throw new Error("not bound"); }, () => undefined, () => "x"]) {
+      branch = next;
+      expect((await branchState()).fresh).toBeUndefined();
+    }
+    // a caller that does not ask for the branch (the old request) sees no new field
+    branch = () => [];
+    expect(await state(path)).not.toHaveProperty("fresh");
+  });
+
   it("serves the open forms on a socket only the user can open", async () => {
     const events = bus();
     const path = socketPath();
