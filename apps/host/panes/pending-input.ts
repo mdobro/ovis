@@ -45,7 +45,7 @@ export interface PendingIdentity {
      * while that file is still absent, or is that same file written by that same process, when it upgrades once to a normal
      * pin (pi-target.ts checkPiTarget). Any other path, process or state holds the message.
      */
-    unwritten?: { readonly pid: number; readonly started: number };
+    unwritten?: { readonly pid: number; readonly started: number; readonly generation?: string };
     seenAt?: number; missedAt?: number;
     /** when a read, of any send of the message, last showed the report lost: every send under way then is held */
     lostAt?: number };

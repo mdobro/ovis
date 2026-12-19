@@ -93,8 +93,9 @@ async function look(paneId: string, options: PiTranscriptOptions = {}, askedAt =
       answered?.(read);
     } }).catch(() => null);
   if (found && "unwritten" in found && found.fresh && terminalId !== undefined) {
-    const { pid, started, named } = found.fresh;
-    const fresh: Seen = { path: found.unwritten.path, named, fileIdentity: null, unwritten: { pid, started }, process: { pid, started }, terminalId };
+    const { pid, started, named, generation } = found.fresh;
+    const unwritten = { pid, started, ...(generation !== undefined ? { generation } : {}) };
+    const fresh: Seen = { path: found.unwritten.path, named, fileIdentity: null, unwritten, process: { pid, started }, terminalId };
     return { found, seen: reportHolds(fresh, reads) ? undefined : fresh, reads };
   }
   if (!found || !("path" in found) || found.named === undefined || terminalId === undefined) return { found, seen: undefined, reads };
@@ -138,10 +139,14 @@ export function checkPiTarget(pinned: PendingIdentity, { seen, reads }: Pick<Loo
     // the same process (pid and start) and the same path: still unwritten, or written since by that process
     const now = seen.process;
     if (!now || now.pid !== pin.unwritten.pid || now.started !== pin.unwritten.started) throw piChanged("pi-pin-lost");
-    if (seen.unwritten) return;
+    if (seen.unwritten) {
+      if (pin.unwritten.generation !== undefined && seen.unwritten.generation !== pin.unwritten.generation) throw piChanged("pi-pin-lost");
+      return;
+    }
     // The file now exists and the extension names a branch: the pin upgrades once, in place (every copy of the message
     // shares it), to what a lookup of a written session pins.
     if (seen.fileIdentity === null || seen.selection === undefined || seen.named !== pin.named) throw piChanged("pi-pin-lost");
+    if (pin.unwritten.generation !== undefined && seen.selection !== pin.unwritten.generation) throw piChanged("pi-pin-lost");
     delete pin.unwritten;
     pin.fileIdentity = seen.fileIdentity;
     pin.selection = seen.selection;
@@ -214,7 +219,11 @@ export async function piReceiptAnchor(paneId: string, identity: PendingIdentity)
   // Pi 1.3 names a prospective file `<UTC timestamp>_<session UUID>.jsonl`; its header
   // carries only that UUID. Anything outside the exact contract is confirmation-unavailable.
   const expected = piUnwrittenHeaderId(found.unwritten.path);
-  return expected === null ? null : capturePiDeliveryAnchorRetrying(found.unwritten.path, true, expected);
+  if (expected === null) return null;
+  const anchor = await capturePiDeliveryAnchorRetrying(found.unwritten.path, true, expected);
+  if (anchor === null) return null;
+  const generation = found.fresh?.generation ?? identity.piSession?.unwritten?.generation;
+  return generation === undefined ? anchor : { ...anchor, generation };
 }
 
 /**

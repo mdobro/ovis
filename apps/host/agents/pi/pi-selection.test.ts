@@ -217,6 +217,33 @@ unix("a fresh Pi (readable, empty branch, unwritten file) names its prospective 
   await f.start([], f.file);
   const found = await f.lookup();
   expect(found).toMatchObject({ unwritten: { path: f.file }, fresh: { named: f.file, pid: 42, started: 1000 } });
+  expect(found && "fresh" in found && typeof found.fresh?.generation).toBe("string");
+});
+
+unix("a fresh Pi keeps its generation when its first message appends, and rejects a /tree change mid-lookup", async () => {
+  const f = freshFixture();
+  const branch: unknown[] = [];
+  await f.start(branch, f.file);
+  const first = await f.lookup();
+  if (!first || !("fresh" in first) || !first.fresh?.generation) throw new Error("Expected fresh generation");
+  // writing the first message on the same branch keeps the generation
+  writeFileSync(f.file, line(header) + line(prompt));
+  branch.push(prompt);
+  const written = await f.lookup({ withStart: true });
+  expect(written).toMatchObject({ path: f.file, selection: { generation: first.fresh.generation, leaf: "ask" }, process: { pid: 42, started: 1000 } });
+  // a PID restart during the final round on a written withStart upgrade is refused
+  let calls = 0;
+  expect(await f.lookup({ withStart: true, processStart: async () => ++calls })).toBeNull();
+  // a /tree navigation during a fresh lookup's final round changes freshGeneration and is refused
+  const secondFile = join(f.path, "..", "2026-12-18T10-00-01-000Z_0198f2c4-1b2a-7c3d-8e4f-123456789abd.jsonl");
+  await f.start([], secondFile);
+  let navigated = false;
+  expect(await f.lookup({
+    processesAfter: async () => {
+      if (!navigated) { navigated = true; await f.start([], secondFile); }
+      return [{ pid: 42, argv: ["pi"] }];
+    },
+  })).toBeNull();
 });
 
 unix("a fresh Pi names no session to a lookup that did not ask for one", async () => {

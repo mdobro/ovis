@@ -223,10 +223,10 @@ export function createPiAskBridge(options: PiAskBridgeOptions): PiAskBridge {
         previousLeaf = typeof leaf === "string" ? leaf : undefined;
         const hasMessage = branch.some((entry: unknown) => isRecord(entry) && entry["type"] === "message");
         const selection = hasMessage && typeof leaf === "string" && leaf ? { generation, leaf } : null;
-        return { openCalls: branch.reduce<string[]>(piAskOpenCalls, []), selection, fresh: branch.every(isSetupEntry) };
+        return { openCalls: branch.reduce<string[]>(piAskOpenCalls, []), selection, fresh: branch.every(isSetupEntry), generation };
       }
-    } catch { return { openCalls: null, selection: null, fresh: false }; }
-    return { openCalls: null, selection: null, fresh: false };
+    } catch { return { openCalls: null, selection: null, fresh: false, generation }; }
+    return { openCalls: null, selection: null, fresh: false, generation };
   };
 
   /** The extension commands in pi's list, or null when pi cannot say (it throws before its runtime is bound). */
@@ -358,9 +358,9 @@ export function createPiAskBridge(options: PiAskBridgeOptions): PiAskBridge {
         }
       }
       if (request.url === "/v1/state" && request.method === "GET") {
-        const { openCalls, selection, fresh } = branchState();
+        const { openCalls, selection, fresh, generation: freshGeneration } = branchState();
         send(response, 200, { version: PI_ASK_BRIDGE_VERSION, pid, sessionFile: sessionFile(), flows: [...flows.values()], openCalls,
-          ...(request.headers["x-ovis-branch"] === "1" ? { selection, ...(fresh ? { fresh: true } : {}) } : {}) } satisfies PiAskBridgeState);
+          ...(request.headers["x-ovis-branch"] === "1" ? { selection, ...(fresh ? { fresh: true, freshGeneration } : {}) } : {}) } satisfies PiAskBridgeState);
         return;
       }
       if (request.url === "/v1/commands" && request.method === "GET") {

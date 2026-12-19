@@ -75,6 +75,11 @@ export interface PiAskBridgeState {
    * Absent on older bridges, and absent or false whenever the branch cannot be read or holds anything.
    */
   fresh?: boolean;
+  /**
+   * The bridge's current branch generation while `fresh` is true: preserved when the first message appends to the
+   * same branch, changed on `/tree` navigation or session restart. Absent on older bridges or when not `fresh`.
+   */
+  freshGeneration?: string;
   flows: PiAskFlow[];
   /**
    * The ask_user calls pi-ask still waits on, read from pi's live branch (`getBranch()`): a /tree

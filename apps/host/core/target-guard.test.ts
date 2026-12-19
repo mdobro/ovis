@@ -1595,7 +1595,7 @@ describe("the Pi write gate and the shared pin's loss", () => {
 it("tags the refusal of a Pi write that has no pinned session", async () => {
   const identity = { agent: "pi", terminalId: "p", session: null };
   const writer = createTargetWriter("pending", undefined, "p", identity, {
-    omoRequiresLivePin: () => false, omoSessionOf: () => null, verifyLiveOmoOwner: async () => true, stillInFront: async () => {},
+    omoSessionOf: () => null, verifyLiveOmoOwner: async () => true, stillInFront: async () => {},
   });
   const guard = writer.kind === "ovis" ? writer.targetGuard : undefined;
   if (!guard?.confirm) throw new Error("no confirm");

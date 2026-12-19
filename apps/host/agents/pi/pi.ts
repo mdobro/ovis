@@ -380,7 +380,12 @@ async function extensionSession(pi: PiForegroundBridge, confirm: boolean, platfo
   // A session that has just started: both reads say so explicitly, and neither names a branch. Only a caller that asks
   // for it (`allowFresh`) sees it; for any other the empty branch is no session, as before.
   if (allowFresh && selection === null && state.selection === null && state.fresh === true && again.fresh === true) {
-    return { path: state.sessionFile, selection: undefined, fresh: true as const };
+    const firstGen = state.freshGeneration, secondGen = again.freshGeneration;
+    if (firstGen !== undefined || secondGen !== undefined) {
+      if (typeof firstGen !== "string" || !/^\S{1,128}$/.test(firstGen) || firstGen !== secondGen) return null;
+      return { path: state.sessionFile, selection: undefined, fresh: true as const, freshGeneration: firstGen };
+    }
+    return { path: state.sessionFile, selection: undefined, fresh: true as const, freshGeneration: undefined };
   }
   if (selection !== undefined && (!selection || typeof selection.leaf !== "string" || !selection.leaf.trim()
     || selection.leaf.length > 256 || typeof selection.generation !== "string" || !/^\S{1,128}$/.test(selection.generation))) return null;
@@ -700,8 +705,8 @@ export async function piTranscriptPath(
   named?: string;
   /** the extension's Pi process, with its start, when the lookup asked for it (`withStart`) */
   process?: { pid: number; started: number } } | { unwritten: { id: string; path: string };
-  /** the file as the extension named it, and the one Pi process (with its start) whose extension said its branch is empty */
-  fresh?: { named: string; pid: number; started: number } } | null> {
+  /** the file as the extension named it, the one Pi process (with its start) whose extension said its branch is empty, and that bridge's branch generation */
+  fresh?: { named: string; pid: number; started: number; generation?: string } } | null> {
   const agent = options.agent === undefined ? await agentGet(paneId).catch(() => null) : options.agent;
   // every record herdr gave is told, also one this lookup then refuses (another label, another report)
   if (agent) options.onAgent?.(agent);
@@ -774,13 +779,14 @@ export async function piTranscriptPath(
       // branch proof are read at once; then the file is authorized again without yielding. A change from before this round
       // is seen. One during it is not: herdr cannot compare and write in one call, and this round is the window left.
       options.onRound?.();
-      const [again, front, last] = await Promise.all([
+      const [again, front, last, started] = await Promise.all([
         (options.agentAfter ?? (() => agentGet(paneId)))().catch(() => null).then((record) => {
           if (record) options.onAgent?.(record);
           return record;
         }),
         bridge.still().catch(() => false),
         bridgeState(bridge.socket, undefined, platform),
+        proc ? startedProcess(bridge.pid, options.processStart) : Promise.resolve(undefined),
       ]);
       const before = agentSessionKey(session ?? null), after = agentSessionKey(again?.agent_session ?? null);
       // A report that appeared meanwhile passes when it is herdr's own, of the extension's file.
@@ -789,6 +795,7 @@ export async function piTranscriptPath(
       if (!again || labelledAgent(again.agent) !== "pi" || again.terminal_id !== agent.terminal_id || (after !== before && !appeared) || !front) return null;
       if (last?.pid !== bridge.pid || last.sessionFile !== live.path || last.selection?.generation !== live.selection.generation
         || typeof last.selection.leaf !== "string" || !last.selection.leaf.trim() || last.selection.leaf.length > 256) return null;
+      if (proc && (started == null || started.started !== proc.started)) return null;
       const file = authorizedTranscript(reported, matches[0]!);
       if (file?.path !== authorized.path || file.identity !== authorized.identity || file.size === 0n) return null;
       return { path: authorized.path, named: reported, agentDir, identity: authorized.identity, selection: last.selection, ...(proc ? { process: proc } : {}) };
@@ -818,9 +825,9 @@ async function freshSession(
   options: PiTranscriptOptions,
   { agent, session, bridge, live, reported, store, platform }: {
     agent: NonNullable<Awaited<ReturnType<typeof agentGet>>>; session: AgentSessionInfo | null | undefined;
-    bridge: PiForegroundBridge; live: { path: string }; reported: string; store: string; platform: NodeJS.Platform;
+    bridge: PiForegroundBridge; live: { path: string; freshGeneration?: string | undefined }; reported: string; store: string; platform: NodeJS.Platform;
   },
-): Promise<{ unwritten: { id: string; path: string }; fresh: { named: string; pid: number; started: number } } | null> {
+): Promise<{ unwritten: { id: string; path: string }; fresh: { named: string; pid: number; started: number; generation?: string } } | null> {
   // only a write check that confirms the extension twice, with the branch required, takes an unwritten session
   if (!options.confirmExtensionSession || !options.requireBranch) return null;
   const unwritten = unwrittenSession(reported, store);
@@ -842,9 +849,13 @@ async function freshSession(
     && again.agent_session.kind === "path" && again.agent_session.value === live.path;
   if (!again || labelledAgent(again.agent) !== "pi" || again.terminal_id !== agent.terminal_id || (after !== key && !appeared) || !front) return null;
   if (last?.pid !== bridge.pid || last.sessionFile !== live.path || last.fresh !== true || last.selection !== null) return null;
+  if (last.freshGeneration !== live.freshGeneration) return null;
   if (started === null || started.started !== before.started) return null;
   // still absent after the last read, still where Pi's store is
   const still = unwrittenSession(reported, store);
   if (still === null || still.path !== unwritten.path) return null;
-  return { unwritten: still, fresh: { named: reported, pid: before.pid, started: before.started } };
+  return {
+    unwritten: still,
+    fresh: { named: reported, pid: before.pid, started: before.started, ...(live.freshGeneration !== undefined ? { generation: live.freshGeneration } : {}) },
+  };
 }
