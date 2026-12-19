@@ -1,7 +1,16 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
-import { piAgentDir } from "../../integrations/pi-ask.ts";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+/** pi's own rule (config.js getAgentDir, utils/paths.js normalizePath): PI_CODING_AGENT_DIR with `~` and file: URLs expanded, else ~/.pi/agent. */
+function piAgentDir(env: Record<string, string | undefined>, home: string): string {
+  const dir = env["PI_CODING_AGENT_DIR"];
+  if (!dir) return join(home, ".pi", "agent");
+  if (dir === "~") return home;
+  if (dir.startsWith("~/")) return join(home, dir.slice(2));
+  return resolve(/^file:\/\//.test(dir) ? fileURLToPath(dir) : dir);
+}
 
 export interface PiKeyFacts {
   /** the host's `process.platform`, or "win32" for a pane on a Windows host */
