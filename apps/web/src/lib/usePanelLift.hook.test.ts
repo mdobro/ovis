@@ -49,4 +49,49 @@ describe("usePanelLift", () => {
     while (element.style.transform === lifted && Date.now() < deadline) await Bun.sleep(25);
     expect(element.style.transform).not.toBe(lifted);
   });
+
+  it("preserves settled hidden-cursor lift across panelTop geometry changes without a 400ms drop", async () => {
+    const element = document.createElement("div");
+    const host = document.createElement("div");
+    const state = { cursorY: 28, sync: false, shown: false };
+    element.getBoundingClientRect = () => ({ top: 0, height: 300 }) as DOMRect;
+    host.getBoundingClientRect = () => ({ top: 0 }) as DOMRect;
+    const term = {
+      element, rows: 30,
+      get synchronizedOutput() { return state.sync; },
+      get cursorShown() { return state.shown; },
+      get buffer() { return { active: { viewportY: 0, baseY: 0, get cursorY() { return state.cursorY; } } }; },
+      onWriteParsed: () => ({ dispose() {} }),
+      onResize: () => ({ dispose() {} }),
+    } as unknown as GhosttyTerminal;
+    const refs = { termRef: { current: term } as RefObject<GhosttyTerminal | null>, hostRef: { current: host } as RefObject<HTMLDivElement | null> };
+    const Lift = ({ panelTop, paneId }: { panelTop: number | null; paneId: string | null }) => {
+      usePanelLift({ panelTop, paneId, ...refs });
+      return null;
+    };
+
+    await page.render(createElement(Lift, { panelTop: 100, paneId: "p" }));
+    expect(element.style.transform).toBe("");
+    const deadline = Date.now() + SETTLE_FALLBACK_MS * 5;
+    while (element.style.transform === "" && Date.now() < deadline) await Bun.sleep(25);
+    expect(element.style.transform).toBe("translateY(-190px)");
+
+    // Geometry-only panelTop update keeps SettledCursor accepted and updates transform immediately
+    await page.render(createElement(Lift, { panelTop: 140, paneId: "p" }));
+    expect(element.style.transform).toBe("translateY(-150px)");
+
+    // Mid-redraw panelTop change preserves the existing transform instead of blanking it
+    state.sync = true;
+    await page.render(createElement(Lift, { panelTop: 120, paneId: "p" }));
+    expect(element.style.transform).toBe("translateY(-150px)");
+    state.sync = false;
+
+    // Switching paneId resets SettledCursor so the new pane waits before lifting a hidden cursor
+    await page.render(createElement(Lift, { panelTop: 120, paneId: "p2" }));
+    expect(element.style.transform).toBe("");
+
+    // Closing the panel clears any transform
+    await page.render(createElement(Lift, { panelTop: null, paneId: "p2" }));
+    expect(element.style.transform).toBe("");
+  });
 });

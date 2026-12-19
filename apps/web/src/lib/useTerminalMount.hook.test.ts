@@ -312,21 +312,19 @@ describe("useTerminalMount follow-cursor typing re-engagement (#3329)", () => {
   });
 
   it("follows a cursor a program hides, once it shows it again, and anyway after a bounded wait", async () => {
-    {
-      const { host, receivePty } = await mountTerminal({ fixed: true, mirrorWrap: false, cols: 120, rows: 30 });
-      await receivePty("\x1b[26;1H$ ");
-      const settledTop = host.scrollTop;
-      await receivePty("\x1b[?25l\x1b[1;1Hx");
-      expect(host.scrollTop).toBe(settledTop);
-      await receivePty("\x1b[26;3H\x1b[?25h");
-      expect(host.scrollTop).toBe(settledTop);
-      // a TUI that never shows its cursor is followed after the wait
-      await receivePty("\x1b[?25l\x1b[1;1Hy");
-      expect(host.scrollTop).toBe(settledTop);
-      const deadline = Date.now() + SETTLE_FALLBACK_MS * 5;
-      while (host.scrollTop !== 0 && Date.now() < deadline) await Bun.sleep(25);
-      expect(host.scrollTop).toBe(0);
-    }
+    const { host, receivePty } = await mountTerminal({ fixed: true, mirrorWrap: false, cols: 120, rows: 30 });
+    await receivePty("\x1b[26;1H$ ");
+    const settledTop = host.scrollTop;
+    await receivePty("\x1b[?25l\x1b[1;1Hx");
+    expect(host.scrollTop).toBe(settledTop);
+    await receivePty("\x1b[26;3H\x1b[?25h");
+    expect(host.scrollTop).toBe(settledTop);
+    // a TUI that never shows its cursor is followed after the wait
+    await receivePty("\x1b[?25l\x1b[1;1Hy");
+    expect(host.scrollTop).toBe(settledTop);
+    const deadline = Date.now() + SETTLE_FALLBACK_MS * 5;
+    while (host.scrollTop !== 0 && Date.now() < deadline) await Bun.sleep(25);
+    expect(host.scrollTop).toBe(0);
   });
 
   it("keeps the viewport and history of the primary buffer through a full-screen erase and repaint", async () => {

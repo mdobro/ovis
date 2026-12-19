@@ -26,24 +26,37 @@ export class SettledCursor {
 
   constructor(private readonly source: SettleSource, private readonly retry: () => void, private readonly now: () => number = Date.now) {}
 
+  /** update hidden-cursor tracking from the terminal's current state without arming a retry timer */
+  observe(): void {
+    this.track(this.now());
+  }
+
   /** whether the cursor may be followed now; when not, `retry` is called once the wait is over */
   ready(): boolean {
-    if (this.source.cursorShown) {
-      this.hiddenSince = null;
-      this.hiddenAccepted = false;
-    } else if (!this.hiddenAccepted) {
-      this.hiddenSince ??= this.now();
-      if (this.now() - this.hiddenSince >= SETTLE_FALLBACK_MS) this.hiddenAccepted = true;
-    }
+    const now = this.now();
+    this.track(now);
     if (!this.source.synchronizedOutput && (this.source.cursorShown || this.hiddenAccepted)) {
       this.clear();
       return true;
     }
+    const delay = !this.source.synchronizedOutput && this.hiddenSince !== null
+      ? Math.max(1, SETTLE_FALLBACK_MS - (now - this.hiddenSince))
+      : SETTLE_FALLBACK_MS;
     this.timer ??= setTimeout(() => {
       this.timer = null;
       this.retry();
-    }, SETTLE_FALLBACK_MS);
+    }, delay);
     return false;
+  }
+
+  private track(now: number): void {
+    if (this.source.cursorShown) {
+      this.hiddenSince = null;
+      this.hiddenAccepted = false;
+    } else if (!this.hiddenAccepted) {
+      this.hiddenSince ??= now;
+      if (now - this.hiddenSince >= SETTLE_FALLBACK_MS) this.hiddenAccepted = true;
+    }
   }
 
   private clear(): void {

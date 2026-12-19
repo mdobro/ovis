@@ -491,9 +491,11 @@ export function useTerminalMount(deps: TerminalMountDeps): void {
       syncNativeScrollRef.current = syncNativeScroll;
       // a redraw parks the cursor at the top while it repaints: the view follows it once the frame settles
       const settled = new SettledCursor(term, () => { if (!m.disposed) followCursor(); });
+      const settledParsed = term.onWriteParsed(() => settled.observe());
       const followCursor = (): void => {
         host.toggleAttribute("data-adopted-grid", adopted());
         syncNativeScroll();
+        settled.observe();
         const screen = term.element?.querySelector<HTMLElement>(".xterm-screen");
         if (!(adopted() || m.keyboardHeld) || m.panned || !screen) return;
         if (!settled.ready()) return;
@@ -833,6 +835,7 @@ export function useTerminalMount(deps: TerminalMountDeps): void {
 
       return () => {
         m.disposed = true;
+        settledParsed.dispose();
         settled.dispose();
         term.options.disableStdin = true;
         pendingScopeRef.current = null;
