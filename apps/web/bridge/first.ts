@@ -22,6 +22,7 @@ import { nativeDirectSocket } from "./lib/relay/directSocket.ts";
 import { clearPcRefusal } from "./lib/relay/pcRefusals.ts";
 import { firstTabVisit, markTabVisited } from "./lib/relay/shellRoute.ts";
 import { iosBrowserTab, keyIdOf, shellEntry, signInEntry } from "./lib/relay/shellState.ts";
+import { dropAddress, keepAddress, savedHere, savedInApp } from "./elsewhere.ts";
 import { asOf } from "./joins.ts";
 import { lasts } from "./lasting.ts";
 import { tidyUp } from "./lib/account/leftovers.ts";
@@ -90,8 +91,12 @@ async function comesBack(signal: AbortSignal): Promise<void> {
 }
 
 const shown = new Shown<string | null>(null), pcs = new PhonePcs(shown, () => { /* this page says itself what is wrong */ });
+/** The PCs at addresses of their own, which stand below the others here. */
+let addressed = inNativeApp() ? [] : savedHere();
 /** Opens the new screens of a PC, once it has answered; or says why not. Whoever went on to something else meanwhile stays there. */
 async function visit(id: string, signal: AbortSignal, again = false): Promise<Refused | Blocked | null> {
+  const there = addressed.find((pc) => pc.id === id);
+  if (there) { await there.open(); return null; }
   clearPcRefusal(id);
   const pc = await until(pcs.find(id), signal);
   if (!pc) return "unknown";
@@ -131,6 +136,7 @@ async function visit(id: string, signal: AbortSignal, again = false): Promise<Re
 
 /** Its word at the handshake, before anybody signs in there: a PC that lets this device in no more is on as well. */
 async function isOn(id: string, signal: AbortSignal): Promise<boolean | null> {
+  if (addressed.some((pc) => pc.id === id)) return null;
   const pc = await until(pcs.find(id), signal);
   if (!pc) return null;
   const { server_id, name, relay, browser, saved } = pc.candidate, key = browser?.serverPublicKey ?? saved?.serverPublicKey, direct = nativeDirectSocket();
@@ -173,7 +179,7 @@ async function open(text: string, signal: AbortSignal): Promise<Refused | Blocke
   return leave(link.address);
 }
 async function leave(url: URL): Promise<Refused | Blocked | null> {
-  if (!inNativeApp()) { location.assign(url.href); return null; }
+  if (!inNativeApp()) { keepAddress(url); location.assign(url.href); return null; }
   if (!hasNativeMethod(SHELL, "open")) return "app_older";
   try { await callNative(SHELL, "open", { url: url.href, check: true }); return null; } catch (error) { warn("the app did not open that PC", error); return "no_pc"; }
 }
@@ -215,13 +221,17 @@ async function start(): Promise<void> {
     drop: () => { asked = null; },
     pcs: () => {
       const all = shown.list().flatMap(({ server, name }) => server ? [{ key: server, serverId: server, name: name || server.slice(0, 8) }] : []), tails = nameTails(all);
-      return all.map(({ serverId, name }) => {
+      return [...all.map(({ serverId, name }) => {
         const saved = pcs.pairing(serverId);
         return { id: serverId, name, tail: tails.get(serverId), ...saved && { forget: async () => { const isGone = await forgetHere(serverId, saved); await pcs.look(); return isGone; } } };
-      });
+      }), ...addressed.map(({ id, name, hint }) => ({ id, name, tail: hint || undefined, byAddress: true as const, ...!inNativeApp() && { forget: async () => { dropAddress(id); addressed = savedHere(); return true; } } }))];
     },
     // the list may be last time's, before it is known which of them this device was paired with
-    follow: (changed) => { shown.follow(changed); pcs.followPairings(changed); },
+    follow: (changed) => {
+      shown.follow(changed);
+      pcs.followPairings(changed);
+      if (inNativeApp()) savedInApp(false).then((now) => { addressed = now; changed(); }).catch((error: unknown) => { warn("the PCs of the app could not be read", error); });
+    },
     isOn, visit, pair, open,
     ...platform && { store: STORE_PAGES[platform] },
     ...hasNativePlugin(SCANNER) && { scan },
