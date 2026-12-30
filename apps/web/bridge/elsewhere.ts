@@ -41,4 +41,5 @@ const origins = (): string[] => { const all = kept<unknown>(ADDRESSES); return A
 export const savedHere = (): readonly Elsewhere[] => origins().map((id) => { const url = new URL(id), name = addressLabel(url); return { id, name, hint: hintOf(url, name), open: async () => { location.assign(id); } }; });
 /** Its origin alone: a code in the address is nobody's to keep. */
 export function keepAddress({ origin }: URL): void { remember(ADDRESSES, [origin, ...origins().filter((one) => one !== origin)].slice(0, MOST)); }
-export function dropAddress(origin: string): void { remember(ADDRESSES, origins().filter((one) => one !== origin)); }
+/** False where this browser did not take the change, and it is still there. */
+export function dropAddress(origin: string): boolean { remember(ADDRESSES, origins().filter((one) => one !== origin)); return !origins().includes(origin); }

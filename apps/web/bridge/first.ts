@@ -136,7 +136,6 @@ async function visit(id: string, signal: AbortSignal, again = false): Promise<Re
 
 /** Its word at the handshake, before anybody signs in there: a PC that lets this device in no more is on as well. */
 async function isOn(id: string, signal: AbortSignal): Promise<boolean | null> {
-  if (addressed.some((pc) => pc.id === id)) return null;
   const pc = await until(pcs.find(id), signal);
   if (!pc) return null;
   const { server_id, name, relay, browser, saved } = pc.candidate, key = browser?.serverPublicKey ?? saved?.serverPublicKey, direct = nativeDirectSocket();
@@ -224,7 +223,7 @@ async function start(): Promise<void> {
       return [...all.map(({ serverId, name }) => {
         const saved = pcs.pairing(serverId);
         return { id: serverId, name, tail: tails.get(serverId), ...saved && { forget: async () => { const isGone = await forgetHere(serverId, saved); await pcs.look(); return isGone; } } };
-      }), ...addressed.map(({ id, name, hint }) => ({ id, name, tail: hint || undefined, byAddress: true as const, ...!inNativeApp() && { forget: async () => { dropAddress(id); addressed = savedHere(); return true; } } }))];
+      }), ...addressed.map(({ id, name, hint }) => ({ id, name, tail: hint || undefined, byAddress: true as const, ...!inNativeApp() && { forget: async () => { const isGone = dropAddress(id); addressed = savedHere(); return isGone; } } }))];
     },
     // the list may be last time's, before it is known which of them this device was paired with
     follow: (changed) => {

@@ -52,9 +52,10 @@ if (onHome) import("./safari.ts").then(({ linksToSafari }) => { linksToSafari();
 const app = inApp ? import("./app.ts") : undefined;
 app?.then(({ lookAfterAlerts, startsAnew, useAppsClipboard }) => { startsAnew(); useAppsClipboard(); lookAfterAlerts(); }).catch(failed);
 
-/** The page with every PC of this browser: this PC may name another one than ours for it. */
+/** The page with every PC of this browser: this PC may name another one than ours for it. One that says nothing keeps nobody here. */
 async function allPcs(near: Way): Promise<string> {
-  const answer = await near.fetch("/api/relay").catch(() => null), { app: at } = answer?.ok ? await answer.json().catch(() => ({})) as { app?: unknown } : {};
+  const late = AbortSignal.timeout(3_000);
+  const { app: at } = await until(near.fetch("/api/relay", { signal: late }).then((answer) => answer.ok ? answer.json() : {}), late).catch(() => ({})) as { app?: unknown };
   return `${typeof at === "string" && /^https:\/\/[^/?#]+\/?$/.test(at) ? at.replace(/\/$/, "") : "https://app.ovis.sh"}/#pcs`;
 }
 

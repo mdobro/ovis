@@ -5,7 +5,7 @@ import { useAsks, wantSignIn } from "./asks.ts";
 import { AsksCard } from "./asks-card.tsx";
 import { BTN, BTN_PRIMARY } from "./buttons.ts";
 import { FRESH_MS, useMeant } from "./card.tsx";
-import { useOn } from "./first-on.ts";
+import { askable, useOn } from "./first-on.ts";
 import { w } from "./first-words.ts";
 import { followTheme } from "./settings.ts";
 import { AccountCard, SignInWays, type Told } from "./settings-account.tsx";
@@ -128,7 +128,7 @@ function First({ to }: { to: Entrance }) {
     begun.current = true;
     void account.who().then(async (now) => { if (now === null && await account.signIn(to.begins!, new AbortController().signal, () => {}) === "done") signedIn(); });
   }, [account]);
-  const on = useOn(pcs.map(({ id }) => id), to.isOn, asked !== null || blocked !== null || busy !== null);
+  const on = useOn(askable(pcs), to.isOn, asked !== null || blocked !== null || busy !== null);
   const { isMeant } = useMeant(asked && `${asked.id ?? asked.name} ${asked.wantsAccount ? who?.as : ""}`);
 
   const frame = (inside: ReactNode) => <main className={PAGE}><div className="flex min-h-full p-4 pt-safe pb-safe"><div className="m-auto flex w-full max-w-100 flex-col gap-5 rounded-xl border border-hair bg-frame p-6 shadow-edge"><img src="/icons/icon-192.png?v=sheep2" alt="" width="44" height="44" className="rounded-md" />{inside}</div></div><AsksCard pcs={null} /></main>;

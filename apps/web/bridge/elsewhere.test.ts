@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, expect, it } from "bun:test";
+import { afterAll, beforeEach, expect, it, spyOn } from "bun:test";
 import { dropAddress, keepAddress, savedHere, savedInApp } from "./elsewhere.ts";
 
 const names = ["Capacitor", "localStorage", "location"], before = names.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
@@ -44,7 +44,10 @@ it("keeps the addresses opened in a browser without a code in them, the last one
   keepAddress(new URL(LAPTOP));
   keepAddress(new URL(DESK));
   expect(savedHere().map(({ id }) => id)).toEqual([DESK, LAPTOP]);
-  dropAddress(DESK);
+  const full = spyOn(localStorage, "setItem").mockImplementation(() => { throw new Error("full"); });
+  expect([dropAddress(DESK), savedHere().map(({ id }) => id)]).toEqual([false, [DESK, LAPTOP]]);
+  full.mockRestore();
+  expect(dropAddress(DESK)).toBe(true);
   expect(savedHere().map(({ id }) => id)).toEqual([LAPTOP]);
   localStorage.setItem("ovis:pc-addresses", JSON.stringify(["javascript:alert(1)", 5, LAPTOP]));
   expect(savedHere().map(({ id }) => id)).toEqual([LAPTOP]);
