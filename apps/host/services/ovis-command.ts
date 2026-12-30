@@ -1,5 +1,5 @@
 import installer from "../../../install.sh" with { type: "text" };
-import { userTerminalEnv } from "../herdr-core/terminal-env.ts";
+import { answeredTerminalEnv, userTerminalEnv } from "../herdr-core/terminal-env.ts";
 
 type Env = Record<string, string | undefined>;
 
@@ -28,7 +28,10 @@ export async function giveOvisCommand(env: Env = process.env, platform: NodeJS.P
       "write_launcher",
     ].join("\n");
     // the person's own PATH says whether another `ovis` is there; a service's may hold not even the system's programs
-    const path = (await userTerminalEnv(env))["PATH"] ?? env["PATH"] ?? "";
+    const login = await userTerminalEnv(env);
+    if (answeredTerminalEnv(env) === null) throw new Error("the login shell did not say its PATH, where an ovis of your own may be");
+    // an answer leaves out a PATH that is this process's own
+    const path = login["PATH"] ?? env["PATH"] ?? "";
     const run = Bun.spawn(["/bin/sh", "-c", script], {
       env: { HOME: env["HOME"], PATH: `${env["PATH"] ?? ""}:/usr/bin:/bin`, original_path: path },
       cwd: "/", stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: 10_000,

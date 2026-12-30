@@ -51,6 +51,15 @@ it.skipIf(process.platform === "win32")("leaves an ovis of the person's own as i
   expect(elsewhere.said.join("\n")).toContain("another ovis on your PATH");
 });
 
+it.skipIf(process.platform === "win32")("writes none where the login shell does not say its PATH: an ovis of the person's could be on it", async () => {
+  const { env, home, programs, said } = pluginPc();
+  const shell = join(programs, "sh");
+  writeFileSync(shell, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  await giveOvisCommand({ ...env, SHELL: shell });
+  expect(readdirSync(home)).toEqual([]);
+  expect(said.join("\n")).toContain("The ovis command was not installed: the login shell did not say its PATH");
+});
+
 it("writes nothing for an Ovis that herdr did not install, nor on Windows", async () => {
   const { env, home } = pluginPc();
   await giveOvisCommand({ ...env, HERDR_PLUGIN_ROOT: undefined });
