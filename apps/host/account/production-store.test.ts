@@ -263,7 +263,7 @@ describe("the JSON older and current apps read", () => {
   test("GET /api/account/status on this PC", async () => {
     const { fixture, names } = await accountPc();
     expect(steady(await (await fetch(`http://127.0.0.1:${fixture.app.port}/api/account/status`)).json(), names)).toEqual({
-      account: ACCOUNT, pc_add_from_account: true, members: 1, unlinked: ["a000000000000001"], own_word: [],
+      account: ACCOUNT, pc_add_from_account: true, members: 2, unlinked: ["a000000000000001"], own_word: [],
       removals: [], adds: [], blocked: ["<revoked>"], enrolling: false, blocked_all: false,
       mailbox: { last_pull_at: null, error: null }, waiting_for_add: false,
     });

@@ -237,7 +237,7 @@ export class DeviceRevocations {
         const pc = this.core.pc;
         pc?.refresh();
         if (pc && pc.binding()?.bind_id === intent.bindingId) cleared = pc.clear("revoke_all", "pc");
-        intent.awaitListed();
+        intent.awaitListed(this.core.joinedRows?.missing() === true);
       } else {
         intent.finish(rows => { cleared = this.completeRevokeAll(intent, rows, gate); });
         this.settleDenies();
@@ -255,6 +255,19 @@ export class DeviceRevocations {
       this.core.pc?.raiseGen();
       this.completeRevokeAll(intent, rows, this.state.gateClosedAt ?? new Date().toISOString());
     })) this.settleDenies();
+  }
+
+  /**
+   * Finishes a Revoke all that waits for a missing `account-devices.json`, as a person at this PC adds it to an account or
+   * pairs a device (DeviceStore.startOver): a PC its account never listed has had none, so none would ever come back. The
+   * PC starts a new list, and whatever the old one held stays out. A file put back since is read at the next start.
+   */
+  endListedWait(): void {
+    if (!this.state.waitingForListedRestore || !this.core.joinedRows?.missing()) return;
+    this.core.joinedRows.startOver?.();
+    if (this.core.joinedRows.missing()) return;
+    this.state.waitingForListedRestore = false;
+    this.resumeRevokeAll();
   }
 
   /**

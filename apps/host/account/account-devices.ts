@@ -38,6 +38,8 @@ export class AccountDeviceStore implements AccountRowSource {
 
   missing(): boolean { return !existsSync(this.path); }
 
+  startOver(): void { if (this.error === null && this.missing()) this.write(this.file); }
+
   account(): string | null { return this.file.account; }
 
   observedRemoval(key: string): string | undefined {
