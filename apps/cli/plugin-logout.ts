@@ -97,7 +97,8 @@ export async function runLogout(io: LogoutIo): Promise<number> {
   const account = terminalText(shortAccount(state.account));
   io.out(`This PC (${terminalText(io.label)}) is in Ovis account ${account}, with ${state.members} device${state.members === 1 ? "" : "s"} of it.\n`
     + "Leaving cuts off every device that uses this PC: your account's devices, and also every device paired with a code.\n"
-    + "All of them are revoked (Revoke all), and stay out when this PC joins the account again: each has to sign out and in again, or be paired with ovis pair.\n");
+    + "Every device this PC knows is revoked (Revoke all), and stays out when this PC joins the account again: each has to sign out and in again, or be paired with ovis pair.\n"
+    + "A device of your account that this PC does not know yet can use it once it joins again. To keep one out, remove it from your account.\n");
   if ((await io.ask("Leave the account? Type yes: ")).trim() !== "yes") {
     io.out("Nothing was changed.\n");
     return 1;

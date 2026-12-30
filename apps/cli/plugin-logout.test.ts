@@ -49,6 +49,8 @@ describe("ovis logout", () => {
     const at = io({ answers: ["yes"] });
     await runLogout({ ...at.value, label: "desk", account: inAccount, leave: async () => true });
     expect(at.text()).toMatch(/To join again: ovis login\nThe devices revoked here stay out after that\. On each, sign out of your Ovis account and in again/);
+    // a PC that never had the account's list knows only some of its devices, and the rest are not kept out
+    expect(at.text()).toContain("A device of your account that this PC does not know yet can use it once it joins again.");
   });
 
   test("names the account in the short form ovis login uses, never its whole id", async () => {

@@ -1,8 +1,9 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { FakeAccountService } from "../../../packages/mux/account-service-fake.ts";
 import { accountDeviceId, exportAccountKey } from "../../../packages/crypto/account-records.ts";
+import { privateStateFs } from "../platform/private-state.ts";
 import { rotateRelayIdentity } from "../relay/identity.ts";
 import { relayConnection, relayFixture } from "../relay/test-helpers.ts";
 import { ACCOUNT_DEVICES_FILE } from "./account-devices.ts";
@@ -68,6 +69,26 @@ test("a list put back while the logout waits is not written over: its devices st
   closes.push(() => again.close());
   expect(again.app.context.services.devices.isTombstoned(device.publicKey)).toBe(true);
   expect(intent(dir)).toBe(false);
+});
+
+test("a list put back while the new one is on its way to the disk stays too", async () => {
+  const { dir, restarted, saved } = await unlistedPc();
+  const { devices } = restarted.app.context.services, path = join(dir, ACCOUNT_DEVICES_FILE), flush = privateStateFs.fsyncSync;
+  await logOut(dir);
+  const during = spyOn(privateStateFs, "fsyncSync").mockImplementation((fd) => { flush(fd); if (!existsSync(path)) writeFileSync(path, saved, { mode: 0o600 }); });
+  try { devices.startOver(); } finally { during.mockRestore(); }
+  expect([readFileSync(path, "utf8"), devices.failsClosed, intent(dir)]).toEqual([saved, true, true]);
+});
+
+test("where the disk takes the new list but not the end of the logout, the next pairing at the PC ends it", async () => {
+  const { dir, restarted } = await unlistedPc();
+  const { devices } = restarted.app.context.services, rename = privateStateFs.renameSync;
+  await logOut(dir);
+  const fails = spyOn(privateStateFs, "renameSync").mockImplementation((from, to) => { if (!String(to).endsWith(ACCOUNT_DEVICES_FILE)) throw new Error("planted write failure"); rename(from, to); });
+  try { expect(() => { devices.startOver(); }).toThrow("planted write failure"); } finally { fails.mockRestore(); }
+  expect([existsSync(join(dir, ACCOUNT_DEVICES_FILE)), devices.failsClosed, intent(dir)]).toEqual([true, true, true]);
+  devices.startOver();
+  expect([devices.failsClosed, intent(dir), devices.startPairing().code.length > 0]).toEqual([false, false, true]);
 });
 
 test("an account device is counted, stays out after a logout and a new add, and comes back by a new sign-in of its own", async () => {

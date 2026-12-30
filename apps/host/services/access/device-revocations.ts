@@ -15,6 +15,9 @@ export interface RevokeAllResult {
  * could not be written and the fail-closed state they leave.
  */
 export class DeviceRevocations {
+  /** endListedWait has started a new list, and the Revoke all that waited for it is not finished yet. */
+  private listStarted = false;
+
   constructor(private readonly state: DeviceStoreState, private readonly core: DeviceStoreCore) {}
 
   /** `by`: who removed it; nobody named is this PC itself. */
@@ -261,13 +264,16 @@ export class DeviceRevocations {
    * Finishes a Revoke all that waits for a missing `account-devices.json`, as a person at this PC adds it to an account or
    * pairs a device (DeviceStore.startOver): a PC its account never listed has had none, so none would ever come back. The
    * PC starts a new list, and whatever the old one held stays out. A file put back since is read at the next start.
+   * Where the finish fails, the next such press tries it again.
    */
   endListedWait(): void {
-    if (!this.state.waitingForListedRestore || !this.core.joinedRows?.missing()) return;
-    this.core.joinedRows.startOver?.();
-    if (this.core.joinedRows.missing()) return;
-    this.state.waitingForListedRestore = false;
+    if (this.state.waitingForListedRestore && this.core.joinedRows?.startOver?.()) {
+      this.state.waitingForListedRestore = false;
+      this.listStarted = true;
+    }
+    if (!this.listStarted) return;
     this.resumeRevokeAll();
+    this.listStarted = false;
   }
 
   /**

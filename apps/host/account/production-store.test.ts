@@ -260,6 +260,16 @@ describe("the JSON older and current apps read", () => {
     });
   });
 
+  test("a device in both files is one member", async () => {
+    const both = await key(), other = await key();
+    const { devices } = pcWith((dir) => {
+      const serverId = rotateRelayIdentity(dir).server_id;
+      file(dir, "devices.json", { gate_closed_at: ago(30), devices: [row("a000000000000003", { relay_public_key: both.spki, account: ACCOUNT, added_by: "a000000000000002" })] });
+      file(dir, "account-devices.json", { v: 1, account: ACCOUNT, server_id: serverId, snapshot: "1".padStart(32, "0"), version: 1, devices: [listedRow(serverId, both, 1, "live"), listedRow(serverId, other, 2, "live")] });
+    });
+    expect(devices.accountRows().members).toBe(2);
+  });
+
   test("GET /api/account/status on this PC", async () => {
     const { fixture, names } = await accountPc();
     expect(steady(await (await fetch(`http://127.0.0.1:${fixture.app.port}/api/account/status`)).json(), names)).toEqual({

@@ -15,7 +15,8 @@ export interface AccountRowSource {
   /** No `account-devices.json` on disk: no listed row is known here, which is not proof that none was. */
   missing(): boolean;
   /** Writes the list this PC holds now, where its file is gone: from here it is the one there is. */
-  startOver?(): void;
+  /** Starts a new, empty list where the file is gone: false where one is there, which stays as it is. */
+  startOver?(): boolean;
   /** The account of the rows on disk, which can be the previous binding during a move. */
   account?(): string | null;
   observedRemoval?(key: string): string | undefined;
