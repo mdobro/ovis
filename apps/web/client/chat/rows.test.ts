@@ -486,3 +486,10 @@ it("says of a message that its PC holds back that it waits for the /new before i
   expect(held(true, { ...goes, unsure: undefined })).toEqual([undefined]);
   expect([held(undefined, goes), held(true, { ...goes, turn: undefined }), held(true, { ...goes, state: "delivered" })]).toEqual([[undefined], [undefined], [undefined]]);
 });
+
+it("finds what waits as a goal by the command and by the words that Claude has for it there, each once", () => {
+  const waits = viewOf([said("one", "Go")], { queue: ["/goal pass every test"] });
+  for (const text of ["/goal pass every test", "Goal set: pass every test"]) expect([...found([sent("1", text, "one")], waits)]).toEqual([["1", 0]]);
+  expect(found([sent("1", "/goal pass every test", "one"), sent("2", "Goal set: pass every test", "one")], waits).size).toBe(1);
+  expect(found([sent("1", "pass every test", "one")], waits).size).toBe(0);
+});

@@ -358,10 +358,10 @@ function seenIn(what: Message, { entries }: ChatView): boolean | undefined {
 }
 const isShown = (what: Message, view: ChatView): boolean => view.from !== "record" && seenIn(what, view) === true;
 
-/** Whether this one that waits in the agent's queue is the message: Claude has one for the shell there without its sign, and pictures by their number. */
+/** Whether this one that waits in the agent's queue is the message: Claude has one for the shell there without its sign, pictures by their number, and a goal as words that somebody may have written as well (`said` in its records.ts). */
 function isQueued(said: string, { text, files }: Message): boolean {
   const mine = words(text), pictures = files.filter(({ file }) => isPicture(file)).length, named = labelsIn(said).length - labelsIn(text).length;
-  return files.length === 0 ? words(said) === mine || words(`!${said}`) === mine
+  return files.length === 0 ? words(said) === mine || words(`!${said}`) === mine || words(said.replace(/^\/goal /, "Goal set: ")) === mine
     : words(said).startsWith(mine) && ((pictures > 0 && named === pictures) || files.some(({ name, path }) => said.includes(path ?? name)));
 }
 
