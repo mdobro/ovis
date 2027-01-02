@@ -176,6 +176,9 @@ function tell(line: Json): Told[] {
         ...all.flatMap(({ who, program }) => program?.rests ? over(restOf(who), program.rests.at ?? at, program.ended) : [])];
     }
     if (/^\s*<command-(?:name|message)>/.test(text)) return user(`${tagged("command-name")} ${tagged("command-args") ?? ""}`);
+    // a goal that is set while it works: its command stands nowhere, only this, which Claude then tells itself. What waits has no origin yet
+    const goal = origin?.["kind"] === "auto-continuation" || line["type"] === "queue-operation" ? /^Goal set: ([^]+)$/.exec(text)?.[1] : undefined;
+    if (goal) return user(`/goal ${goal}`);
     if (!origin && /^\s*<bash-input>/.test(text)) return user(`! ${tagged("bash-input")}`);
     if (!origin && /^\s*<(?:bash|local-command)-std(?:out|err)>/.test(text)) return answered(text);
     if (!origin && blocks.length === 1 && /^\[Request interrupted by user[^\]]*\]$/.test(text)) return [...note(text.slice(1, -1), { of: "stop" }), { type: "over" }];

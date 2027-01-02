@@ -344,3 +344,20 @@ it("reads what a conversation is called once while its record stands as it did, 
   clock.mockReturnValue(Math.ceil(statSync(file).ctimeMs) + 1_000);
   expect([await asked(), await asked()]).toEqual([["The till", true], ["The till", true]]);
 });
+
+// Claude 2.1.358: a goal set while it works has no line of its command, only what Claude then says to itself in the person's place
+it("has a goal that was set while Claude worked as the command somebody sent, waiting and read", async () => {
+  const file = join(folder, `${crypto.randomUUID()}.jsonl`), says = "Goal set: pass every test\nand lint", sent = "/goal pass every test\nand lint", own = { origin: { kind: "auto-continuation" } };
+  const put = async (...lines: Json[]): Promise<{ said: string[]; queue: readonly string[] }> => {
+    appendFileSync(file, lines.map((value) => `${JSON.stringify(value)}\n`).join(""));
+    const { entries } = (await records.read(file))!;
+    return { said: entries.flatMap((entry) => entry.type === "user" ? [entry.text] : []), queue: (await records.work!(file)).queue() };
+  };
+  const goal = line({ type: "attachment", attachment: { type: "goal_status", met: false, sentinel: true, condition: "pass every test\nand lint" } }), out = { ...queued(says), operation: "remove", reason: "absorbed_mid_turn" };
+  expect(await put(user("go", { promptSource: "typed", permissionMode: "default" }), queued(says), goal)).toEqual({ said: ["go"], queue: [sent] });
+  // read in the middle of a turn, and at the end of one
+  expect(await put(out, line({ type: "attachment", attachment: { type: "queued_command", prompt: says, commandMode: "prompt", ...own } }))).toEqual({ said: ["go", sent], queue: [] });
+  expect((await put(user(says, own))).said).toEqual(["go", sent, sent]);
+  // the same words of a person's own are theirs
+  expect((await put(user(says, { promptSource: "typed", permissionMode: "default" }))).said.at(-1)).toBe(says);
+});
